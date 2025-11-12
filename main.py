@@ -33,6 +33,19 @@ def fetch_ilamb_data(keys: list[str]) -> dict[str, xr.Dataset]:
     return dsd
 
 
+def _apply_land_mask(ds: xr.Dataset) -> xr.Dataset:
+    land = (
+        xr.open_dataset(ilamb3.ilamb_catalog().fetch("regions/GlobalLandNoAnt.nc"))[
+            "ids"
+        ]
+        .interp(lat=ds["lat"], lon=ds["lon"])
+        .notnull()
+    )
+    # make all non-land areas NaN
+    ds = xr.where(land, xr.where(ds.notnull(), ds, 0.0), np.nan, keep_attrs=True)
+    return ds
+
+
 def to_data_cube(
     dsd: dict[str, xr.Dataset], variable_id: str, unit: str, res: float = 0.5
 ) -> xr.Dataset:
@@ -53,6 +66,7 @@ def to_data_cube(
     da.load()
     da.attrs = {"long_name": variable_id, "units": unit}
     ds = da.to_dataset()
+    ds = _apply_land_mask(ds)
     return ds
 
 
